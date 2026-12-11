@@ -7,8 +7,8 @@
         <PluginId>CustomPlatforms</PluginId>
         <PluginName>Custom Platforms</PluginName>
         <Authors>Rolo</Authors>
-        <Version>6.2.7</Version>
-        <GameVersion>1.42.0</GameVersion>
+        <Version>6.2.7+modpack.1</Version>
+        <GameVersion>1.47.0</GameVersion>
         <Description>A plugin to support custom platforms and environments</Description>
         <PluginHint>CustomFloorPlugin.Plugin</PluginHint>
         <!--<PluginIcon></PluginIcon>-->
@@ -27,7 +27,7 @@
     
     <ItemGroup>
         <LoadAfter Include="SongCore"/>
-        <LoadAfter Include="BeatSaberCinema"/>
+        <LoadAfter Include="BeatSaberTheater"/>
     </ItemGroup>
 
     <PropertyGroup>

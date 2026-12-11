@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Runtime.CompilerServices;
 using SiraUtil.Logging;
 using SongCore;
 using Zenject;
@@ -6,61 +7,61 @@ using Zenject;
 namespace CustomFloorPlugin.PlatformManagement;
 
 /// <summary>
-/// Responsible for downloading platforms from custom levels that require a custom platform, and disabling custom
-/// platforms on levels that require Cinema.
+/// Registers the Custom Platforms capability with SongCore, and disables custom platforms on levels where
+/// Theater requests it.
 /// </summary>
 internal class ConnectionManager : IInitializable, IDisposable
 {
     private readonly SiraLog _siraLog;
     private readonly PlatformManager _platformManager;
-    private readonly CapabilityRegistry _capabilityRegistry;
 
-    public ConnectionManager(SiraLog siraLog, PlatformManager platformManager, CapabilityRegistry capabilityRegistry)
+    public ConnectionManager(SiraLog siraLog, PlatformManager platformManager)
     {
         _siraLog = siraLog;
         _platformManager = platformManager;
-        _capabilityRegistry = capabilityRegistry;
     }
 
     public void Initialize()
     {
-        // todo - cinema will not be available on this version of beat saber until a rewrite is made or let's hope
-        //      - that the theatre devs come up with an idea to get around this dependency if they haven't already
-        // if (InstalledMods.Cinema)
-        // {
-        //     InitializeCinemaConnection();
-        // }
+        if (InstalledMods.Theater)
+            InitializeTheaterConnection();
         if (InstalledMods.SongCore)
-        {
             InitializeSongCoreConnection();
-        }
     }
 
     public void Dispose()
     {
-        // todo - cinema
-        // if (InstalledMods.Cinema)
-        //     DisposeCinemaConnection();
+        if (InstalledMods.Theater)
+            DisposeTheaterConnection();
         if (InstalledMods.SongCore)
             DisposeSongCoreConnection();
     }
 
     // IMPORTANT !!!
-    // Make sure to check SongCore and Cinema respectively are installed before calling the following methods
-    private void InitializeSongCoreConnection() => _capabilityRegistry.Register("Custom Platforms");
-    private void DisposeSongCoreConnection() => _capabilityRegistry.Unregister("Custom Platforms");
-    
-    // todo - cinema
-    // private void InitializeCinemaConnection() => BeatSaberCinema.Events.AllowCustomPlatform += OnCinemaEvent;
-    // private void DisposeCinemaConnection() => BeatSaberCinema.Events.AllowCustomPlatform -= OnCinemaEvent;
+    // Make sure to check SongCore and Theater respectively are installed before calling the following methods.
+    // They are kept out of line so the optional assemblies are only loaded when the mods are present.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void InitializeSongCoreConnection() => Collections.RegisterCapability("Custom Platforms");
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void DisposeSongCoreConnection() => Collections.DeregisterCapability("Custom Platforms");
 
-    // private void OnCinemaEvent(bool allowPlatform)
-    // {
-    //     if (!allowPlatform)
-    //     {
-    //         // Setting this will make the platform spawner use the default platform
-    //         _siraLog.Debug("Setting platform to default for Cinema.");
-    //         _platformManager.APIRequestedPlatform = _platformManager.DefaultPlatform;
-    //     }
-    // }
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void InitializeTheaterConnection() => BeatSaberTheater.Util.Events.AllowCustomPlatform += OnTheaterEvent;
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void DisposeTheaterConnection() => BeatSaberTheater.Util.Events.AllowCustomPlatform -= OnTheaterEvent;
+
+    private void OnTheaterEvent(bool allowPlatform)
+    {
+        if (!allowPlatform)
+        {
+            // Setting this will make the platform spawner use the default platform
+            _siraLog.Debug("Setting platform to default for Theater.");
+            _platformManager.APIRequestedPlatform = _platformManager.DefaultPlatform;
+        }
+        else if (_platformManager.APIRequestedPlatform == _platformManager.DefaultPlatform)
+        {
+            // Undo a previous Theater override if the same level is played again with Theater inactive
+            _platformManager.APIRequestedPlatform = null;
+        }
+    }
 }

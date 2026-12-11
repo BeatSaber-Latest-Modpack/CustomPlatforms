@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -115,6 +115,9 @@ public sealed class PlatformManager : IAsyncInitializable, IDisposable
         _spawnPlatformTokenSource.Cancel();
         _spawnPlatformTokenSource.Dispose();
         _spawnPlatformTokenSource = new();
+        // Captured so a newer spawn request (e.g. returning to the menu while this platform is still loading) is noticed;
+        // checking the field after the await would read the newer request's token instead
+        var cancellationToken = _spawnPlatformTokenSource.Token;
         
         if (platform == RandomPlatform)
         {
@@ -131,9 +134,11 @@ public sealed class PlatformManager : IAsyncInitializable, IDisposable
             platform = await ReplaceDescriptorAsync(platform);
         }
 
-        if (_spawnPlatformTokenSource.Token.IsCancellationRequested)
+        if (cancellationToken.IsCancellationRequested)
         {
-            return platform;
+            // Superseded: leave the loaded platform disabled and report what's actually shown, so callers don't hide
+            // the environment for a platform that isn't there
+            return ActivePlatform;
         }
 
         _siraLog.Debug($"Switching to {platform.name}");

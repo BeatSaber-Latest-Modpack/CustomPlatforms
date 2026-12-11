@@ -5,7 +5,6 @@ using IPA.Utilities;
 using UnityEngine;
 
 using Zenject;
-using Random = System.Random;
 
 
 // ReSharper disable once CheckNamespace
@@ -42,7 +41,9 @@ public class TrackRings : MonoBehaviour, INotifyPlatformEnabled, INotifyPlatform
 
     private MaterialSwapper? _materialSwapper;
     private BeatmapCallbacksController? _beatmapCallbacksController;
-    private Random? _random;
+    private IRandom? _random;
+    private TimeHelper? _timeHelper;
+    private AudioTimeSyncController? _audioTimeSyncController;
 
     private TrackLaneRingsManager? _trackLaneRingsManager;
     private TrackLaneRingsRotationEffectSpawner? _trackLaneRingsRotationEffectSpawner;
@@ -52,10 +53,14 @@ public class TrackRings : MonoBehaviour, INotifyPlatformEnabled, INotifyPlatform
     public void Construct(
         MaterialSwapper materialSwapper,
         [InjectOptional] BeatmapCallbacksController beatmapCallbacksController,
-        [InjectOptional] Random random)
+        [InjectOptional] IRandom random,
+        [InjectOptional] TimeHelper timeHelper,
+        [InjectOptional] AudioTimeSyncController audioTimeSyncController)
     {
         _materialSwapper = materialSwapper;
         _beatmapCallbacksController = beatmapCallbacksController;
+        _timeHelper = timeHelper;
+        _audioTimeSyncController = audioTimeSyncController;
         _random = random;
     }
 
@@ -73,6 +78,9 @@ public class TrackRings : MonoBehaviour, INotifyPlatformEnabled, INotifyPlatform
             _trackLaneRingsManager = gameObject.AddComponent<TrackLaneRingsManager>();
             _trackLaneRingsManager._trackLaneRingPrefab = trackLaneRing;
             _trackLaneRingsManager.SetField("_container", container);
+            _trackLaneRingsManager.SetField("_timeHelper", GetTimeHelper());
+            if (_audioTimeSyncController != null)
+                _trackLaneRingsManager.SetField("_audioTimeSyncController", _audioTimeSyncController);
             _trackLaneRingsManager._ringCount = ringCount;
             _trackLaneRingsManager._ringPositionStep = ringPositionStep;
             _trackLaneRingsManager._spawnAsChildren = true;
@@ -97,7 +105,7 @@ public class TrackRings : MonoBehaviour, INotifyPlatformEnabled, INotifyPlatform
                 _trackLaneRingsRotationEffectSpawner = gameObject.AddComponent<TrackLaneRingsRotationEffectSpawner>();
                 _trackLaneRingsRotationEffectSpawner.enabled = _beatmapCallbacksController is not null;
                 _trackLaneRingsRotationEffectSpawner.SetField(nameof(_trackLaneRingsRotationEffectSpawner._beatmapCallbacksController), _beatmapCallbacksController);
-                _trackLaneRingsRotationEffectSpawner.SetField(nameof(_trackLaneRingsRotationEffectSpawner._random), _random);
+                _trackLaneRingsRotationEffectSpawner.SetField<TrackLaneRingsRotationEffectSpawner, IRandom>("_random", _random ??= new SimpleRandom());
                 _trackLaneRingsRotationEffectSpawner._beatmapEventType = (BasicBeatmapEventType)rotationSongEventType;
                 _trackLaneRingsRotationEffectSpawner._rotationStep = rotationStep;
                 int timePerRing2 = rotationPropagationSpeed / ringCount;
@@ -110,7 +118,7 @@ public class TrackRings : MonoBehaviour, INotifyPlatformEnabled, INotifyPlatform
             {
                 _trackLaneRingsRotationEffectSpawner.enabled = true;
                 _trackLaneRingsRotationEffectSpawner.SetField(nameof(_trackLaneRingsRotationEffectSpawner._beatmapCallbacksController), _beatmapCallbacksController);
-                _trackLaneRingsRotationEffectSpawner.SetField(nameof(_trackLaneRingsRotationEffectSpawner._random), _random);
+                _trackLaneRingsRotationEffectSpawner.SetField<TrackLaneRingsRotationEffectSpawner, IRandom>("_random", _random ??= new SimpleRandom());
                 _trackLaneRingsRotationEffectSpawner.Start();
             }
         }
@@ -141,5 +149,18 @@ public class TrackRings : MonoBehaviour, INotifyPlatformEnabled, INotifyPlatform
     {
         _trackLaneRingsRotationEffectSpawner?.OnDestroy();
         _trackLaneRingsPositionStepEffectSpawner?.OnDestroy();
+    }
+
+    /// <summary>
+    /// <see cref="TrackLaneRingsManager"/> needs a <see cref="TimeHelper"/> to update its rings. It isn't bound in
+    /// every container, so fall back to the game's existing one, or to our own as a last resort.
+    /// </summary>
+    private TimeHelper GetTimeHelper()
+    {
+        if (_timeHelper == null)
+            _timeHelper = FindAnyObjectByType<TimeHelper>();
+        if (_timeHelper == null)
+            _timeHelper = gameObject.AddComponent<TimeHelper>();
+        return _timeHelper;
     }
 }

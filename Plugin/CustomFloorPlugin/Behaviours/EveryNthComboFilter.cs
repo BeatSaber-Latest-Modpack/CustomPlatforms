@@ -35,7 +35,7 @@ public class EveryNthComboFilter : MonoBehaviour, INotifyPlatformEnabled, INotif
 
     private void OnComboStep(int combo)
     {
-        if (combo % ComboStep == 0 && combo == 0)
+        if (combo != 0 && combo % ComboStep == 0)
             NthComboReached!.Invoke();
     }
 }

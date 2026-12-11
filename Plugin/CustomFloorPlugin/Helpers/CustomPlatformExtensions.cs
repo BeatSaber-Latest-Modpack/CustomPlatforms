@@ -7,6 +7,7 @@ public static class CustomPlatformExtensions
 {
     public static void Enable(this CustomPlatform platform, DiContainer container)
     {
+        PlatformCameraHelper.SetupCameras(platform.gameObject);
         platform.gameObject.SetActive(true);
         foreach (var notifyEnable in platform.GetComponentsInChildren<INotifyPlatformEnabled>(true))
         {

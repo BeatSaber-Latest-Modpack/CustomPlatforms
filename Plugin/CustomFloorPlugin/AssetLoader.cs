@@ -116,7 +116,6 @@ public class AssetLoader
         {
             container.Inject(this);
             gameObject.SetActive(false);
-            List<ILightWithId>?[] lights = _lightWithIdManager._lights;
             if (_lightSwitchEventEffects == null)
             {
                 Color normalColor = new(1f, 1f, 1f, 0.7490196f);
@@ -125,7 +124,6 @@ public class AssetLoader
                 _lightSwitchEventEffects = new LightSwitchEventEffect[5];
                 for (int i = 0; i < _lightSwitchEventEffects.Length; i++)
                 {
-                    lights[i] ??= [];
                     _lightSwitchEventEffects[i] = container.InstantiateComponent<LightSwitchEventEffect>(gameObject);
                     _lightSwitchEventEffects[i].SetField("_lightsID", i + 1);
                     _lightSwitchEventEffects[i]._event = (BasicBeatmapEventType)i;
@@ -143,7 +141,6 @@ public class AssetLoader
             {
                 for (int i = 0; i < _lightSwitchEventEffects.Length; i++)
                 {
-                    lights[_lightSwitchEventEffects[i].lightsId] ??= [];
                     _lightSwitchEventEffects[i].SetField("_beatmapCallbacksController", _beatmapCallbacksController);
                     _lightSwitchEventEffects[i].SetField("_lightManager", _lightWithIdManager);
                     _lightSwitchEventEffects[i].SetColor(Color.clear);

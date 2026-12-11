@@ -1,17 +1,16 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CustomFloorPlugin.Helpers;
 using CustomFloorPlugin.Models;
-using SiraUtil.Affinity;
 using SiraUtil.Logging;
 using SiraUtil.Zenject;
 using UnityEngine;
 
 namespace CustomFloorPlugin.PlatformManagement;
 
-public class StandardGameplayEnvironmentGrabber : IEnvironmentObjectSource, IAffinity
+public class StandardGameplayEnvironmentGrabber : IEnvironmentObjectSource
 {
     private readonly SiraLog _siraLog;
     private readonly Transform _envRoot;
@@ -56,21 +55,41 @@ public class StandardGameplayEnvironmentGrabber : IEnvironmentObjectSource, IAff
     public IEnumerable<GameObject> RotatingLasers => _rotatingLasers;
     public IEnumerable<GameObject> TrackLights => _trackLights;
 
-    private bool _environmentDidStart;
-    
-    [AffinityPatch(typeof(TrackLaneRingsManager), nameof(TrackLaneRingsManager.Start))]
-    private void TrackLaneRingsManagerStart() => _environmentDidStart = true;
-
     private async Task WaitForRingsStart(int timeoutMilliseconds)
     {
         if (!EnvironmentHasTrackLaneRingsManager(_envName)) return;
-        while (!_environmentDidStart && (timeoutMilliseconds -= 50) > 0)
+        // Wait until every active rings manager has spawned its rings (inactive ones never Start)
+        while (!AllRingsSpawned() && (timeoutMilliseconds -= 50) > 0)
             await Task.Delay(50);
+    }
+
+    private bool AllRingsSpawned() =>
+        _envRoot == null || _envRoot.GetComponentsInChildren<TrackLaneRingsManager>(false)
+            .All(static manager => !manager.isActiveAndEnabled || manager.Rings != null);
+
+    /// <summary>
+    /// Adds the rings manager and its rings. Rings may not be spawned yet if the environment loaded slowly; they're
+    /// spawned as children of the manager, so hiding the manager still hides them.
+    /// </summary>
+    private void AddRings(List<GameObject> list, TrackLaneRingsManager ringsManager)
+    {
+        list.AddIfNotNull(ringsManager.gameObject);
+        if (ringsManager.Rings == null)
+        {
+            _siraLog.Debug($"Rings of {ringsManager.name} weren't spawned yet in \"{_envName}\"");
+            return;
+        }
+        foreach (var ring in ringsManager.Rings)
+        {
+            if (ring != null) list.AddIfNotNull(ring.gameObject);
+        }
     }
 
     public async Task Initialize()
     {
-        await WaitForRingsStart(timeoutMilliseconds: 850);
+        await WaitForRingsStart(timeoutMilliseconds: 3000);
+        // The environment may have been unloaded while waiting (e.g. the player went back to the menu)
+        if (_envRoot == null) return;
         
         FindPlayersPlace();
         FindSmallRings();
@@ -108,31 +127,31 @@ public class StandardGameplayEnvironmentGrabber : IEnvironmentObjectSource, IAff
             case "NiceEnvironment":
             case "MonstercatEnvironment":
             case "CrabRaveEnvironment":
-                ringsManager = _envRoot.Find("SmallTrackLaneRings").GetComponent<TrackLaneRingsManager>();
+                ringsManager = _envRoot.Find("SmallTrackLaneRings")?.GetComponent<TrackLaneRingsManager>();
                 break;
             case "TriangleEnvironment":
-                ringsManager = _envRoot.Find("TriangleTrackLaneRings").GetComponent<TrackLaneRingsManager>();
+                ringsManager = _envRoot.Find("TriangleTrackLaneRings")?.GetComponent<TrackLaneRingsManager>();
                 break;
             case "DragonsEnvironment":
-                ringsManager = _envRoot.Find("PanelsTrackLaneRings").GetComponent<TrackLaneRingsManager>();
+                ringsManager = _envRoot.Find("PanelsTrackLaneRings")?.GetComponent<TrackLaneRingsManager>();
                 break;
             case "PanicEnvironment":
-                ringsManager = _envRoot.Find("Panels4TrackLaneRings").GetComponent<TrackLaneRingsManager>();
+                ringsManager = _envRoot.Find("Panels4TrackLaneRings")?.GetComponent<TrackLaneRingsManager>();
                 break;
             case "GreenDayEnvironment":
-                ringsManager = _envRoot.Find("LightLinesTrackLaneRings").GetComponent<TrackLaneRingsManager>();
+                ringsManager = _envRoot.Find("LightLinesTrackLaneRings")?.GetComponent<TrackLaneRingsManager>();
                 break;
             case "TimbalandEnvironment":
-                ringsManager = _envRoot.Find("PairLaserTrackLaneRings").GetComponent<TrackLaneRingsManager>();
+                ringsManager = _envRoot.Find("PairLaserTrackLaneRings")?.GetComponent<TrackLaneRingsManager>();
                 break;
             case "FitBeatEnvironment":
-                ringsManager = _envRoot.Find("PanelsLightsTrackLaneRings").GetComponent<TrackLaneRingsManager>();
+                ringsManager = _envRoot.Find("PanelsLightsTrackLaneRings")?.GetComponent<TrackLaneRingsManager>();
                 break;
             case "KaleidoscopeEnvironment":
-                ringsManager = _envRoot.Find("SmallTrackLaneRings").GetComponent<TrackLaneRingsManager>();
+                ringsManager = _envRoot.Find("SmallTrackLaneRings")?.GetComponent<TrackLaneRingsManager>();
                 break;
             case "SkrillexEnvironment":
-                ringsManager = _envRoot.Find("TrackLaneRings1").GetComponent<TrackLaneRingsManager>();
+                ringsManager = _envRoot.Find("TrackLaneRings1")?.GetComponent<TrackLaneRingsManager>();
                 break;
             case "TheSecondEnvironment":
                 _smallRings.AddIfNotNull(_envRoot.FindObject("SmallTrackLaneRingsGroup"));
@@ -140,11 +159,7 @@ public class StandardGameplayEnvironmentGrabber : IEnvironmentObjectSource, IAff
         }
     
         if (ringsManager == null) return;
-        _smallRings.AddIfNotNull(ringsManager.gameObject);
-        foreach (var ringObject in ringsManager.Rings.Select(static x => x.gameObject))
-        {
-            _smallRings.AddIfNotNull(ringObject);
-        }
+        AddRings(_smallRings, ringsManager);
     }
     
     private void FindBigRings()
@@ -157,19 +172,19 @@ public class StandardGameplayEnvironmentGrabber : IEnvironmentObjectSource, IAff
             case "NiceEnvironment":
             case "BigMirrorEnvironment":
             case "DragonsEnvironment":
-                ringsManager = _envRoot.Find("BigTrackLaneRings").GetComponent<TrackLaneRingsManager>();
+                ringsManager = _envRoot.Find("BigTrackLaneRings")?.GetComponent<TrackLaneRingsManager>();
                 break;
             case "OriginsEnvironment":
-                ringsManager = _envRoot.Find("BigLightsTrackLaneRings").GetComponent<TrackLaneRingsManager>();
+                ringsManager = _envRoot.Find("BigLightsTrackLaneRings")?.GetComponent<TrackLaneRingsManager>();
                 break;
             case "FitBeatEnvironment":
-                ringsManager = _envRoot.Find("BigCenterLightsTrackLaneRings").GetComponent<TrackLaneRingsManager>();
+                ringsManager = _envRoot.Find("BigCenterLightsTrackLaneRings")?.GetComponent<TrackLaneRingsManager>();
                 break;
             case "KaleidoscopeEnvironment":
-                ringsManager = _envRoot.Find("DistantRings").GetComponent<TrackLaneRingsManager>();
+                ringsManager = _envRoot.Find("DistantRings")?.GetComponent<TrackLaneRingsManager>();
                 break;
             case "SkrillexEnvironment":
-                ringsManager = _envRoot.Find("TrackLaneRings2").GetComponent<TrackLaneRingsManager>();
+                ringsManager = _envRoot.Find("TrackLaneRings2")?.GetComponent<TrackLaneRingsManager>();
                 break;
             case "TheSecondEnvironment":
                 _bigRings.AddIfNotNull(_envRoot.FindObject("BigTrackLaneRingsGroup"));
@@ -177,11 +192,7 @@ public class StandardGameplayEnvironmentGrabber : IEnvironmentObjectSource, IAff
         }
     
         if (ringsManager == null) return;
-        _bigRings.AddIfNotNull(ringsManager.gameObject);
-        foreach (var ringObject in ringsManager.Rings.Select(static x => x.gameObject))
-        {
-            _bigRings.AddIfNotNull(ringObject);
-        }
+        AddRings(_bigRings, ringsManager);
     }
     
     private void FindVisualizers()

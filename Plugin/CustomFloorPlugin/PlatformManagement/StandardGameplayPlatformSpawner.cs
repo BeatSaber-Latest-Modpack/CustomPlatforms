@@ -40,7 +40,7 @@ public sealed class StandardGameplayPlatformSpawner : IPlatformSpawner, IInitial
         if (!_config.OverrideIncompatibleRequirements)
         {
             var hasIncompatibleRequirement = _scenesTransitionSetupData.beatmapKey.RequiresAny(
-                "Noodle Extensions", "Vivify", "Cinema");
+                "Noodle Extensions", "Vivify", "Cinema", "Theater");
 
             if (hasIncompatibleRequirement)
             {

@@ -40,6 +40,7 @@ internal class AppInstaller : Installer
         Container.BindInterfacesAndSelfTo<GameAssets>().AsSingle();
         
         Container.Bind<AssetLoader>().AsSingle().WithArguments(_assembly);
+        Container.Bind<PlatformShaderReplacer>().AsSingle();
         Container.Bind<PlatformLoader>().AsSingle();
         
         Container.BindInterfacesAndSelfTo<PlatformManager>().AsSingle();

@@ -1,4 +1,4 @@
-using System.Linq;
+﻿using System.Linq;
 using CustomFloorPlugin.Models;
 using UnityEngine;
 
@@ -119,7 +119,12 @@ public class TubeLight : MonoBehaviour, INotifyPlatformEnabled, INotifyPlatformD
         }
 
         LightWithIdMonoBehaviour? lightWithIdMonoBehaviour1 = _instancedMaterialLightWithId != null ? _instancedMaterialLightWithId : _tubeBloomPrePassLightWithId;
-        lightWithIdMonoBehaviour1!._lightManager = _lightWithIdManager;
+        // Platforms are reused between the menu and gameplay. The previous LightWithIdManager may have been destroyed
+        // without unregistering this light (OnDisable skips it when the manager is gone), and RegisterLight ignores
+        // lights that are still flagged as registered, so the light would never react to light events again.
+        if (lightWithIdMonoBehaviour1!._lightManager != _lightWithIdManager && lightWithIdMonoBehaviour1.isRegistered)
+            lightWithIdMonoBehaviour1.__SetIsUnRegistered();
+        lightWithIdMonoBehaviour1._lightManager = _lightWithIdManager;
         gameObject.SetActive(activeSelf);
     }
 

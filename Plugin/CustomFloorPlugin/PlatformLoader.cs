@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -9,6 +9,7 @@ using AssetBundleLoadingTools.Utilities;
 using JetBrains.Annotations;
 
 using SiraUtil.Logging;
+using TMPro;
 
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -23,11 +24,13 @@ namespace CustomFloorPlugin;
 public class PlatformLoader
 {
     private readonly SiraLog _siraLog;
+    private readonly PlatformShaderReplacer _shaderReplacer;
     private readonly Dictionary<string, Task<CustomPlatform?>> _pathTaskPairs = [];
 
-    public PlatformLoader(SiraLog siraLog)
+    public PlatformLoader(SiraLog siraLog, PlatformShaderReplacer shaderReplacer)
     {
         _siraLog = siraLog;
+        _shaderReplacer = shaderReplacer;
     }
 
     /// <summary>
@@ -59,6 +62,9 @@ public class PlatformLoader
             return null;
         }
 
+        // Materials only referenced by animation clips aren't on any renderer and aren't returned by LoadAllAssets (only the
+        // prefab is an explicit asset), but they're loaded as dependencies of the prefab: find them by what's new afterwards
+        var materialsBefore = new HashSet<int>(Resources.FindObjectsOfTypeAll<Material>().Select(static x => x.GetInstanceID()));
         var platformPrefab = await AssetBundleExtensions.LoadAssetAsync<GameObject>(assetBundle, "_CustomPlatform");
         if (platformPrefab == null)
         {
@@ -67,9 +73,12 @@ public class PlatformLoader
             return null;
         }
 
+        // Materials that aren't on a renderer in the prefab (e.g. swapped in by animations) still need their shaders fixed.
+        // Another platform loading at the same time could add its materials here too, which is harmless.
+        var bundleMaterials = Resources.FindObjectsOfTypeAll<Material>().Where(x => !materialsBefore.Contains(x.GetInstanceID())).ToArray();
         assetBundle.Unload(false);
 
-        await RepairPlatformShadersAsync(platformPrefab);
+        await _shaderReplacer.ReplaceShadersAsync(platformPrefab, bundleMaterials);
 
         var customPlatform = platformPrefab.GetComponent<CustomPlatform>();
         if (customPlatform == null)
@@ -93,28 +102,78 @@ public class PlatformLoader
             Object.Destroy(legacyPlatform);
         }
 
-        var cameras = platformPrefab.GetComponentsInChildren<Camera>(true);
-        if (cameras is not [])
-        {
-            var mainBloomPrePass = FindBloomPrePass();
-            if (mainBloomPrePass == null)
-            {
-                _siraLog.Critical("Couldn't find bloomPrePass base for included cameras");
-                return null;
-            }
-            foreach (var camera in cameras)
-            {
-                var bloomPrePass = camera.gameObject.AddComponent<BloomPrePass>();
-                bloomPrePass._bloomPrepassRenderer = mainBloomPrePass.renderer;
-                bloomPrePass._bloomPrePassEffectContainer = mainBloomPrePass.container;
-            }
-        }
+        // Platforms are purely visual, so colliders only cost physics work and log warnings
+        // (large mesh colliders, negatively scaled box colliders)
+        foreach (var collider in platformPrefab.GetComponentsInChildren<Collider>(true))
+            Object.DestroyImmediate(collider, true);
+
+        FixLegacyAnimations(platformPrefab);
+        FixBrokenFonts(platformPrefab);
+        FixParticleShapeTextures(platformPrefab);
 
         customPlatform.platHash = await Task.Run(() => ComputeHash(bundleBytes));
         customPlatform.fullPath = fullPath;
         customPlatform.name = $"{customPlatform.platName} by {customPlatform.platAuthor}";
 
         return customPlatform;
+    }
+
+    /// <summary>
+    /// The legacy <see cref="Animation"/> component only plays clips marked as legacy. Older Unity versions were lenient about
+    /// this, so some platforms use non-legacy clips, which now don't play and log a warning on every instantiation.
+    /// </summary>
+    private static void FixLegacyAnimations(GameObject platformPrefab)
+    {
+        foreach (var animation in platformPrefab.GetComponentsInChildren<Animation>(true))
+        {
+            var clip = animation.clip;
+            if (clip == null || clip.legacy) continue;
+            clip.legacy = true;
+            if (animation.GetClip(clip.name) == null)
+                animation.AddClip(clip, clip.name);
+        }
+    }
+
+    /// <summary>
+    /// Font assets made with old TextMeshPro versions don't load in the current one (no material, atlas or character
+    /// table), and TextMeshPro then throws every frame while rendering the text. Those texts get one of the game's fonts.
+    /// </summary>
+    private void FixBrokenFonts(GameObject platformPrefab)
+    {
+        foreach (var text in platformPrefab.GetComponentsInChildren<TMP_Text>(true))
+        {
+            var font = text.font;
+            if (font != null && font.material != null && font.atlasTexture != null && font.characterTable is { Count: > 0 })
+                continue;
+            var replacement = GameFont;
+            if (replacement == null)
+            {
+                _siraLog.Warn($"{platformPrefab.name}: text '{text.name}' uses a font that can't be loaded and no replacement was found, hiding it");
+                text.enabled = false;
+                continue;
+            }
+            text.font = replacement;
+            text.fontSharedMaterial = replacement.material;
+        }
+    }
+
+    private static TMP_FontAsset? GameFont => _gameFont != null ? _gameFont : _gameFont =
+        Resources.FindObjectsOfTypeAll<TMP_FontAsset>().FirstOrDefault(static x => x.name == "Teko-Medium SDF")
+        ?? TMP_Settings.defaultFontAsset;
+    private static TMP_FontAsset? _gameFont;
+
+    /// <summary>
+    /// Particle systems that emit from a texture's shape need it to be readable on the CPU, which textures in old bundles
+    /// often aren't. Unity logs an error and the system emits nothing, so emit from the plain shape instead.
+    /// </summary>
+    private static void FixParticleShapeTextures(GameObject platformPrefab)
+    {
+        foreach (var particleSystem in platformPrefab.GetComponentsInChildren<ParticleSystem>(true))
+        {
+            var shape = particleSystem.shape;
+            if (shape.texture != null && !shape.texture.isReadable)
+                shape.texture = null;
+        }
     }
 
     /// <summary>
@@ -127,30 +186,4 @@ public class PlatformLoader
         return BitConverter.ToString(hashBytes).Replace("-", string.Empty).ToLowerInvariant();
     }
 
-    /// <summary>
-    /// Shader repair so that single pass shaders used prior to BS 1.29.4 show properly in VR
-    /// </summary>
-    private async Task RepairPlatformShadersAsync(GameObject platformPrefab)
-    {
-        var materials = ShaderRepair.GetMaterialsFromGameObjectRenderers(platformPrefab);
-        var replacementInfo = await ShaderRepair.FixShadersOnMaterialsAsync(materials);
-
-        if (!replacementInfo.AllShadersReplaced)
-        {
-            _siraLog.Warn("Missing shader replacement data:");
-            foreach (var shaderName in replacementInfo.MissingShaderNames)
-            {
-                _siraLog.Warn($"\t- {shaderName}");
-            }
-        }
-        else _siraLog.Debug("All shaders replaced!");
-    }
-
-    private static BloomPrePass? FindBloomPrePass() => Object
-        .FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None)
-        .Select(c => c.GetComponent<BloomPrePass>())
-        .FirstOrDefault(bloomPrepass => 
-            bloomPrepass != null
-            && bloomPrepass.renderer != null
-            && bloomPrepass.container != null);
 }

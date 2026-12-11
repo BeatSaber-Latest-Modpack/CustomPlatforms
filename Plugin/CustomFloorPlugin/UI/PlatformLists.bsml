@@ -15,8 +15,13 @@
                                 hover-hint="Whether to use the custom platform specified by the mapper" />
                 <toggle-setting value="OverrideIncompatibleRequirements" text="Override Requirements" apply-on-change="true" 
                                 hover-hint="Whether to use custom platforms on maps where they may look incorrect i.e. on Noodle Extensions maps"/>
+                <string-setting value="SearchText" text="Search" apply-on-change="true" bind-value="true"
+                                hover-hint="Filter the platforms by name or author"/>
+                <horizontal pref-height="8" child-expand-width="false" child-align="MiddleCenter">
+                    <button text="Clear search" on-click="clear-search" pref-width="30" pref-height="7"/>
+                </horizontal>
             </vertical>
-            
+
         </vertical>
     </vertical>
     
