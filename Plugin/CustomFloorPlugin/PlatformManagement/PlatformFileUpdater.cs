@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using CustomFloorPlugin.Helpers;
 using CustomFloorPlugin.Models;
 using IPA.Utilities;
@@ -50,16 +51,26 @@ internal class PlatformFileUpdater : IInitializable, IDisposable
             await UnityGame.SwitchToMainThreadAsync();
         }
 
-        if (_platformManager.AllPlatforms.TryGetFirst(x => x.fullPath == e.FullPath, out var platform))
+        if (!_platformManager.AllPlatforms.Any(x => x.fullPath == e.FullPath)) return;
+
+        var newPlatform = await _platformManager.CreatePlatformAsync(e.FullPath);
+        if (newPlatform == null) return;
+
+        // Looked up after loading, since it can be replaced or removed in the meantime
+        if (!_platformManager.AllPlatforms.TryGetFirst(x => x.fullPath == e.FullPath, out var platform))
         {
-            bool wasActivePlatform = platform == _platformManager.ActivePlatform;
-            var newPlatform = await _platformManager.CreatePlatformAsync(e.FullPath);
-            if (wasActivePlatform && newPlatform != null)
-            {
-                _siraLog.Debug("Current platform was updated");
-                await _platformSpawner.SpawnPlatform(newPlatform);
-            }
+            UnityEngine.Object.Destroy(newPlatform.gameObject);
+            return;
         }
+
+        bool wasActivePlatform = platform == _platformManager.ActivePlatform;
+        _platformManager.ReplacePlatform(platform, newPlatform);
+        if (wasActivePlatform)
+        {
+            _siraLog.Debug("Current platform was updated");
+            await _platformSpawner.SpawnPlatform(newPlatform);
+        }
+        UnityEngine.Object.Destroy(platform.gameObject);
     }
 
     private async void OnFileCreated(object sender, FileSystemEventArgs e)
