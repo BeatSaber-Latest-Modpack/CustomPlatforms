@@ -66,7 +66,7 @@ public class TrackRings : MonoBehaviour, INotifyPlatformEnabled, INotifyPlatform
 
     public void PlatformEnabled(DiContainer container)
     {
-        if (trackLaneRingPrefab == null)
+        if (trackLaneRingPrefab == null || ringCount <= 0)
             return;
         container.Inject(this);
 
@@ -97,9 +97,7 @@ public class TrackRings : MonoBehaviour, INotifyPlatformEnabled, INotifyPlatform
                 trackLaneRingsRotationEffect._trackLaneRingsManager = _trackLaneRingsManager;
                 trackLaneRingsRotationEffect._startupRotationAngle = startupRotationAngle;
                 trackLaneRingsRotationEffect._startupRotationStep = startupRotationStep;
-                int timePerRing = startupRotationPropagationSpeed / ringCount;
-                float ringsPerFrame = Time.fixedDeltaTime / timePerRing;
-                trackLaneRingsRotationEffect._startupRotationPropagationSpeed = Mathf.Max((int)ringsPerFrame, 1);
+                trackLaneRingsRotationEffect._startupRotationPropagationSpeed = GetRingsPerFrame(startupRotationPropagationSpeed);
                 trackLaneRingsRotationEffect._startupRotationFlexySpeed = startupRotationFlexySpeed;
 
                 _trackLaneRingsRotationEffectSpawner = gameObject.AddComponent<TrackLaneRingsRotationEffectSpawner>();
@@ -108,9 +106,7 @@ public class TrackRings : MonoBehaviour, INotifyPlatformEnabled, INotifyPlatform
                 _trackLaneRingsRotationEffectSpawner.SetField<TrackLaneRingsRotationEffectSpawner, IRandom>("_random", _random ??= new SimpleRandom());
                 _trackLaneRingsRotationEffectSpawner._beatmapEventType = (BasicBeatmapEventType)rotationSongEventType;
                 _trackLaneRingsRotationEffectSpawner._rotationStep = rotationStep;
-                int timePerRing2 = rotationPropagationSpeed / ringCount;
-                float ringsPerFrame2 = Time.fixedDeltaTime / timePerRing2;
-                _trackLaneRingsRotationEffectSpawner._rotationPropagationSpeed = Mathf.Max((int)ringsPerFrame2, 1);
+                _trackLaneRingsRotationEffectSpawner._rotationPropagationSpeed = GetRingsPerFrame(rotationPropagationSpeed);
                 _trackLaneRingsRotationEffectSpawner._rotationFlexySpeed = rotationFlexySpeed;
                 _trackLaneRingsRotationEffectSpawner._trackLaneRingsRotationEffect = trackLaneRingsRotationEffect;
             }
@@ -149,6 +145,12 @@ public class TrackRings : MonoBehaviour, INotifyPlatformEnabled, INotifyPlatform
     {
         _trackLaneRingsRotationEffectSpawner?.OnDestroy();
         _trackLaneRingsPositionStepEffectSpawner?.OnDestroy();
+    }
+
+    private int GetRingsPerFrame(int propagationSpeed)
+    {
+        int timePerRing = propagationSpeed / ringCount;
+        return timePerRing > 0 ? Mathf.Max((int)(Time.fixedDeltaTime / timePerRing), 1) : 1;
     }
 
     /// <summary>
