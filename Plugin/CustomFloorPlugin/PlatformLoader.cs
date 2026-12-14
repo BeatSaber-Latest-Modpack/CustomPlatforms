@@ -5,6 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
 
+using AssetBundleLoadingTools.Models.Shaders;
 using AssetBundleLoadingTools.Utilities;
 using JetBrains.Annotations;
 
@@ -59,6 +60,9 @@ public class PlatformLoader
             return null;
         }
 
+        // Materials only referenced by animation clips aren't on any renderer and aren't returned by LoadAllAssets (only the
+        // prefab is an explicit asset), but they're loaded as dependencies of the prefab: find them by what's new afterwards
+        var materialsBefore = new HashSet<int>(Resources.FindObjectsOfTypeAll<Material>().Select(static x => x.GetInstanceID()));
         var platformPrefab = await AssetBundleExtensions.LoadAssetAsync<GameObject>(assetBundle, "_CustomPlatform");
         if (platformPrefab == null)
         {
@@ -67,9 +71,16 @@ public class PlatformLoader
             return null;
         }
 
+        // Materials that aren't on a renderer in the prefab (e.g. swapped in by animations) still need their shaders fixed.
+        // Another platform loading at the same time could add its materials here too, which is harmless.
+        var bundleMaterials = Resources.FindObjectsOfTypeAll<Material>().Where(x => !materialsBefore.Contains(x.GetInstanceID())).ToArray();
         assetBundle.Unload(false);
 
-        await RepairPlatformShadersAsync(platformPrefab);
+        // Platforms are built with old Unity versions, so their shaders often don't work on Beat Saber's Unity 6/URP renderer
+        var repairOptions = new ShaderRepairOptions { Name = Path.GetFileName(fullPath), DisableUnmaskedGlow = true, GammaLighting = true };
+        var rendererMaterials = ShaderRepair.GetMaterialsFromGameObjectRenderers(platformPrefab);
+        await ShaderRepair.FixShadersOnGameObjectAsync(platformPrefab, repairOptions);
+        await ShaderRepair.FixShadersOnMaterialsAsync(bundleMaterials.Except(rendererMaterials), repairOptions);
 
         var customPlatform = platformPrefab.GetComponent<CustomPlatform>();
         if (customPlatform == null)
@@ -108,24 +119,5 @@ public class PlatformLoader
         using var md5 = MD5.Create();
         var hashBytes = md5.ComputeHash(data);
         return BitConverter.ToString(hashBytes).Replace("-", string.Empty).ToLowerInvariant();
-    }
-
-    /// <summary>
-    /// Shader repair so that single pass shaders used prior to BS 1.29.4 show properly in VR
-    /// </summary>
-    private async Task RepairPlatformShadersAsync(GameObject platformPrefab)
-    {
-        var materials = ShaderRepair.GetMaterialsFromGameObjectRenderers(platformPrefab);
-        var replacementInfo = await ShaderRepair.FixShadersOnMaterialsAsync(materials);
-
-        if (!replacementInfo.AllShadersReplaced)
-        {
-            _siraLog.Warn("Missing shader replacement data:");
-            foreach (var shaderName in replacementInfo.MissingShaderNames)
-            {
-                _siraLog.Warn($"\t- {shaderName}");
-            }
-        }
-        else _siraLog.Debug("All shaders replaced!");
     }
 }
