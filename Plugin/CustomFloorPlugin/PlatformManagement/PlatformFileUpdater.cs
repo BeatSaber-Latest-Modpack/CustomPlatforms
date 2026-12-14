@@ -71,6 +71,7 @@ internal class PlatformFileUpdater : IInitializable, IDisposable
             await _platformSpawner.SpawnPlatform(newPlatform);
         }
         UnityEngine.Object.Destroy(platform.gameObject);
+        _platformManager.UnloadUnusedPlatforms();
     }
 
     private async void OnFileCreated(object sender, FileSystemEventArgs e)

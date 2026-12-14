@@ -106,6 +106,8 @@ internal class PlatformListsViewController : BSMLAutomaticViewController
         if (index >= 0 && index < _platformManager.AllPlatforms.Count)
             platform = _platformManager.AllPlatforms[index];
         SetPlatformForTabIndex(_tabIndex, platform);
+        // The one that was selected before
+        _platformManager.UnloadUnusedPlatforms();
     }
 
     protected override async void DidActivate(bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling)
@@ -113,7 +115,7 @@ internal class PlatformListsViewController : BSMLAutomaticViewController
         base.DidActivate(firstActivation, addedToHierarchy, screenSystemEnabling);
         if (addedToHierarchy)
         {
-            // Platforms can be loaded, added or removed while the menu is closed
+            // Platforms can be loaded, unloaded, added or removed while the menu is closed
             if (!firstActivation) RebuildLists();
             _platformManager.AllPlatforms.CollectionChanged += OnCollectionDidChange;
         }
@@ -134,7 +136,7 @@ internal class PlatformListsViewController : BSMLAutomaticViewController
     {
         if (e.Action == NotifyCollectionChangedAction.Replace)
         {
-            // A platform finished loading and took its descriptor's place; same name, author and icon, so keep the cells
+            // A platform was loaded and took its descriptor's place, or the other way around when unloaded; same name, author and icon, so keep the cells
             for (int i = 0; i < e.OldItems.Count && i < e.NewItems.Count; i++)
             {
                 int index = _visiblePlatforms.IndexOf((CustomPlatform)e.OldItems[i]);

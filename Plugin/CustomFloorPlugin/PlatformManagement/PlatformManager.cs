@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using AssetBundleLoadingTools.Utilities;
 using CustomFloorPlugin.Configuration;
 using CustomFloorPlugin.Helpers;
 using IPA.Utilities;
@@ -97,6 +98,7 @@ public sealed class PlatformManager : IAsyncInitializable, IDisposable
         if (!_config.Enabled)
         {
             ActivePlatform.Disable();
+            ActivePlatform = DefaultPlatform;
             return DefaultPlatform;
         }
         
@@ -147,6 +149,7 @@ public sealed class PlatformManager : IAsyncInitializable, IDisposable
         // Spawn the new platform
         platform.Enable(container);
         _materialSwapper.ReplaceMaterials(platform.gameObject);
+        UnloadUnusedPlatforms();
         
         return platform;
     }
@@ -162,6 +165,24 @@ public sealed class PlatformManager : IAsyncInitializable, IDisposable
         if (A360Platform == oldPlatform) A360Platform = newPlatform;
         if (MenuPlatform == oldPlatform) MenuPlatform = newPlatform;
         if (APIRequestedPlatform == oldPlatform) APIRequestedPlatform = newPlatform;
+    }
+
+    /// <summary>
+    /// Replaces loaded platforms that are neither shown nor selected by their descriptors, so they don't all stay in memory.
+    /// </summary>
+    internal void UnloadUnusedPlatforms()
+    {
+        for (int i = BuildInPlatformsCount; i < AllPlatforms.Count; i++)
+        {
+            var platform = AllPlatforms[i];
+            if (platform.isDescriptor || platform == ActivePlatform || platform == SingleplayerPlatform || platform == MultiplayerPlatform
+                || platform == A360Platform || platform == MenuPlatform || platform == APIRequestedPlatform)
+                continue;
+
+            AllPlatforms[i] = CreateDescriptor(platform.platName, platform.platAuthor, platform.platHash, platform.fullPath, platform.icon);
+            UnityEngine.Object.Destroy(platform.gameObject);
+            AssetCleanup.Schedule();
+        }
     }
 
     private async Task<CustomPlatform> ReplaceDescriptorAsync(CustomPlatform descriptor)
@@ -183,6 +204,9 @@ public sealed class PlatformManager : IAsyncInitializable, IDisposable
             return current;
         }
 
+        // Same image, but the one in the file can be a lot larger than the one from the cache
+        if (current.icon != null)
+            platform.icon = current.icon;
         ReplacePlatform(current, platform);
         UnityEngine.Object.Destroy(current.gameObject);
         return platform;
@@ -265,6 +289,7 @@ public sealed class PlatformManager : IAsyncInitializable, IDisposable
             if (platform == null)
                 continue;
             AllPlatforms.AddSorted(BuildInPlatformsCount, AllPlatforms.Count - BuildInPlatformsCount, platform);
+            UnloadUnusedPlatforms();
         }
 
         stopwatch.Stop();
@@ -298,12 +323,7 @@ public sealed class PlatformManager : IAsyncInitializable, IDisposable
         int count = reader.ReadInt32();
         for (int i = 0; i < count; i++)
         {
-            var platform = new GameObject().AddComponent<CustomPlatform>();
-            platform.platName = reader.ReadString();
-            platform.platAuthor = reader.ReadString();
-            platform.platHash = reader.ReadString();
-            platform.fullPath = reader.ReadString();
-            platform.icon = reader.ReadNullableSprite();
+            var platform = CreateDescriptor(reader.ReadString(), reader.ReadString(), reader.ReadString(), reader.ReadString(), reader.ReadNullableSprite());
             if (!File.Exists(platform.fullPath))
             {
                 _siraLog.Debug($"File {platform.fullPath} no longer exists; skipped");
@@ -311,11 +331,24 @@ public sealed class PlatformManager : IAsyncInitializable, IDisposable
                 continue;
             }
 
-            platform.name = $"{platform.platName} by {platform.platAuthor}";
-            platform.transform.SetParent(_anchor);
             LastSelectedPlatform(platform);
             yield return platform;
         }
+    }
+
+    /// <summary>
+    /// Creates a <see cref="CustomPlatform"/> with only what the list shows. The platform itself is loaded once it's spawned.
+    /// </summary>
+    private CustomPlatform CreateDescriptor(string name, string author, string hash, string fullPath, Sprite? icon)
+    {
+        var platform = new GameObject($"{name} by {author}").AddComponent<CustomPlatform>();
+        platform.transform.SetParent(_anchor);
+        platform.platName = name;
+        platform.platAuthor = author;
+        platform.platHash = hash;
+        platform.fullPath = fullPath;
+        platform.icon = icon;
+        return platform;
     }
 
     /// <summary>

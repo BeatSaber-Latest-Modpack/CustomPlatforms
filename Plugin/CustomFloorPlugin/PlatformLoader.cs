@@ -58,6 +58,9 @@ public class PlatformLoader
     /// </summary>
     private async Task<CustomPlatform?> LoadPlatformFromFileAsyncCore(string fullPath)
     {
+        // Also unloads the textures, meshes, etc. of platforms that aren't used anymore some time after this one is loaded
+        using var load = await AssetCleanup.BeginLoadAsync();
+
         var bundleBytes = await File.ReadAllBytesAsync(fullPath);
         var assetBundle = await AssetBundleExtensions.LoadFromMemoryAsync(bundleBytes);
         if (assetBundle == null)
@@ -81,6 +84,9 @@ public class PlatformLoader
         // Another platform loading at the same time could add its materials here too, which is harmless.
         var bundleMaterials = Resources.FindObjectsOfTypeAll<Material>().Where(x => !materialsBefore.Contains(x.GetInstanceID())).ToArray();
         assetBundle.Unload(false);
+
+        // Nothing in a scene references it yet, so it would be unloaded if the scene changed now
+        platformPrefab.hideFlags |= HideFlags.DontUnloadUnusedAsset;
 
         // Platforms are built with old Unity versions, so their shaders often don't work on Beat Saber's Unity 6/URP renderer
         var repairOptions = new ShaderRepairOptions { Name = Path.GetFileName(fullPath), DisableUnmaskedGlow = true, GammaLighting = true };
@@ -123,6 +129,7 @@ public class PlatformLoader
         customPlatform.fullPath = fullPath;
         customPlatform.name = $"{customPlatform.platName} by {customPlatform.platAuthor}";
 
+        platformPrefab.hideFlags &= ~HideFlags.DontUnloadUnusedAsset;
         return customPlatform;
     }
 

@@ -1,5 +1,4 @@
-﻿using System.Collections.Generic;
-using System.Linq;
+﻿using System.Linq;
 
 using JetBrains.Annotations;
 
@@ -16,9 +15,6 @@ namespace CustomFloorPlugin;
 [UsedImplicitly]
 public class MaterialSwapper
 {
-    private IEnumerable<Material> Materials => _materials ??= Resources.FindObjectsOfTypeAll<Material>();
-    private Material[]? _materials;
-
     internal Material? DarkEnvSimpleMaterial => _darkEnvSimpleMaterial ??= FindMaterial("DarkEnvironmentSimple");
     private Material? _darkEnvSimpleMaterial;
 
@@ -28,9 +24,9 @@ public class MaterialSwapper
     internal Material? OpaqueGlowMaterial => _opaqueGlowMaterial ??= FindMaterialDisableHeightFog("EnvLightOpaque");
     private Material? _opaqueGlowMaterial;
 
-    private Material? FindMaterial(string name) => Materials.Where(static x => x != null).FirstOrDefault(x => x.name == name);
+    private static Material? FindMaterial(string name) => Resources.FindObjectsOfTypeAll<Material>().FirstOrDefault(x => x.name == name);
 
-    private Material? FindMaterialDisableHeightFog(string name)
+    private static Material? FindMaterialDisableHeightFog(string name)
     {
         Material? material = FindMaterial(name);
         material?.DisableKeyword("ENABLE_HEIGHT_FOG");
