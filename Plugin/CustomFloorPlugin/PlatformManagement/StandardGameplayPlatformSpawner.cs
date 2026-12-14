@@ -31,7 +31,7 @@ public sealed class StandardGameplayPlatformSpawner : IPlatformSpawner, IInitial
 
     public async void Initialize()
     {
-        if (_platformManager.APIRequestedPlatform != null)
+        if (_config.CustomSongPlatforms && _platformManager.APIRequestedPlatform != null)
         {
             await SpawnPlatform(_platformManager.APIRequestedPlatform);
             return;
