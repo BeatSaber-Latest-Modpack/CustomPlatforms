@@ -168,6 +168,24 @@ public sealed class PlatformManager : IAsyncInitializable, IDisposable
     }
 
     /// <summary>
+    /// Adds a new platform to the list, or returns the one that's already there for the same file. Platforms downloaded for
+    /// a song are also found by the <see cref="PlatformFileUpdater"/>
+    /// </summary>
+    internal CustomPlatform AddPlatform(CustomPlatform newPlatform)
+    {
+        var existing = AllPlatforms.FirstOrDefault(x => x.fullPath == newPlatform.fullPath);
+        if (existing != null)
+        {
+            ReplacePlatform(newPlatform, existing);
+            UnityEngine.Object.Destroy(newPlatform.gameObject);
+            return existing;
+        }
+
+        AllPlatforms.AddSorted(BuildInPlatformsCount, AllPlatforms.Count - BuildInPlatformsCount, newPlatform);
+        return newPlatform;
+    }
+
+    /// <summary>
     /// Replaces loaded platforms that are neither shown nor selected by their descriptors, so they don't all stay in memory.
     /// </summary>
     internal void UnloadUnusedPlatforms()

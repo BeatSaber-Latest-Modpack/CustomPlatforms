@@ -86,10 +86,7 @@ internal class PlatformFileUpdater : IInitializable, IDisposable
         if (newPlatform != null)
         {
             _siraLog.Debug($"Adding new platform \"{newPlatform.platName}\" to platform list");
-            _platformManager.AllPlatforms.AddSorted(
-                PlatformManager.BuildInPlatformsCount,
-                _platformManager.AllPlatforms.Count - PlatformManager.BuildInPlatformsCount,
-                newPlatform);
+            _platformManager.AddPlatform(newPlatform);
         }
     }
     

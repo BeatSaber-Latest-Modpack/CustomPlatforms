@@ -137,12 +137,7 @@ internal class ApiPlatformManager : IInitializable, IDisposable
         }
 
         _siraLog.Debug($"New platform downloaded from custom song: {newPlatform.platName}");
-        _platformManager.AllPlatforms.AddSorted(
-            PlatformManager.BuildInPlatformsCount,
-            _platformManager.AllPlatforms.Count - PlatformManager.BuildInPlatformsCount,
-            newPlatform);
-        
-        return newPlatform;
+        return _platformManager.AddPlatform(newPlatform);
     }
 }
 
