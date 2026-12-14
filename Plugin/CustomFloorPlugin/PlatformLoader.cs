@@ -105,6 +105,7 @@ public class PlatformLoader
             Object.Destroy(legacyPlatform);
         }
 
+        FixLegacyAnimations(platformPrefab);
         FixBrokenFonts(platformPrefab);
 
         customPlatform.platHash = await Task.Run(() => ComputeHash(bundleBytes));
@@ -112,6 +113,22 @@ public class PlatformLoader
         customPlatform.name = $"{customPlatform.platName} by {customPlatform.platAuthor}";
 
         return customPlatform;
+    }
+
+    /// <summary>
+    /// The legacy <see cref="Animation"/> component only plays clips marked as legacy. Older Unity versions were lenient about
+    /// this, so some platforms use non-legacy clips, which now don't play and log a warning on every instantiation.
+    /// </summary>
+    private static void FixLegacyAnimations(GameObject platformPrefab)
+    {
+        foreach (var animation in platformPrefab.GetComponentsInChildren<Animation>(true))
+        {
+            var clip = animation.clip;
+            if (clip == null || clip.legacy) continue;
+            clip.legacy = true;
+            if (animation.GetClip(clip.name) == null)
+                animation.AddClip(clip, clip.name);
+        }
     }
 
     /// <summary>
