@@ -93,23 +93,6 @@ public class PlatformLoader
             Object.Destroy(legacyPlatform);
         }
 
-        var cameras = platformPrefab.GetComponentsInChildren<Camera>(true);
-        if (cameras is not [])
-        {
-            var mainBloomPrePass = FindBloomPrePass();
-            if (mainBloomPrePass == null)
-            {
-                _siraLog.Critical("Couldn't find bloomPrePass base for included cameras");
-                return null;
-            }
-            foreach (var camera in cameras)
-            {
-                var bloomPrePass = camera.gameObject.AddComponent<BloomPrePass>();
-                bloomPrePass._bloomPrepassRenderer = mainBloomPrePass.renderer;
-                bloomPrePass._bloomPrePassEffectContainer = mainBloomPrePass.container;
-            }
-        }
-
         customPlatform.platHash = await Task.Run(() => ComputeHash(bundleBytes));
         customPlatform.fullPath = fullPath;
         customPlatform.name = $"{customPlatform.platName} by {customPlatform.platAuthor}";
@@ -145,12 +128,4 @@ public class PlatformLoader
         }
         else _siraLog.Debug("All shaders replaced!");
     }
-
-    private static BloomPrePass? FindBloomPrePass() => Object
-        .FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None)
-        .Select(c => c.GetComponent<BloomPrePass>())
-        .FirstOrDefault(bloomPrepass => 
-            bloomPrepass != null
-            && bloomPrepass.renderer != null
-            && bloomPrepass.container != null);
 }
