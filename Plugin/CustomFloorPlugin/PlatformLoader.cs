@@ -105,6 +105,11 @@ public class PlatformLoader
             Object.Destroy(legacyPlatform);
         }
 
+        // Platforms are purely visual, so colliders only cost physics work and log warnings
+        // (large mesh colliders, negatively scaled box colliders)
+        foreach (var collider in platformPrefab.GetComponentsInChildren<Collider>(true))
+            Object.DestroyImmediate(collider, true);
+
         FixLegacyAnimations(platformPrefab);
         FixBrokenFonts(platformPrefab);
         FixParticleShapeTextures(platformPrefab);
