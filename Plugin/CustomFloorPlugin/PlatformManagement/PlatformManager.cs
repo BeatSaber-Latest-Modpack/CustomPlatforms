@@ -186,6 +186,16 @@ public sealed class PlatformManager : IAsyncInitializable, IDisposable
     }
 
     /// <summary>
+    /// Removes a platform whose file was deleted. The default platform is selected instead wherever it was selected.
+    /// </summary>
+    internal void RemovePlatform(CustomPlatform platform)
+    {
+        AllPlatforms.Remove(platform);
+        ReplacePlatform(platform, DefaultPlatform);
+        UnityEngine.Object.Destroy(platform.gameObject);
+    }
+
+    /// <summary>
     /// Replaces loaded platforms that are neither shown nor selected by their descriptors, so they don't all stay in memory.
     /// </summary>
     internal void UnloadUnusedPlatforms()

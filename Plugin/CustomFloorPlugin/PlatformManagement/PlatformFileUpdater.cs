@@ -105,8 +105,7 @@ internal class PlatformFileUpdater : IInitializable, IDisposable
                 // Switch off of the selected platform if it is deleted
                 await _platformSpawner.SpawnPlatform(_platformManager.DefaultPlatform);
             }
-            _platformManager.AllPlatforms.Remove(platform);
-            UnityEngine.Object.Destroy(platform.gameObject);
+            _platformManager.RemovePlatform(platform);
         }
     }
 }
