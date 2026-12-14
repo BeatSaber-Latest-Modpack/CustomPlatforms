@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.Specialized;
 
 using BeatSaberMarkupLanguage.Attributes;
@@ -28,20 +30,16 @@ internal class PlatformListsViewController : BSMLAutomaticViewController
 
     private CustomListTableData[] _listTables = null!;
     private int _tabIndex;
-    
+
+    // The platforms shown in the lists, in list order; a subset of AllPlatforms while searching
+    private readonly List<CustomPlatform> _visiblePlatforms = [];
+    private string _searchText = string.Empty;
+
     [UIAction("#post-parse")]
     public void PostParse()
     {
         _listTables = [_singleplayerList, _multiplayerList, _circleList, _menuList];
-        for (int i = 0; i < _platformManager.AllPlatforms.Count; i++)
-            AddCellForPlatform(_platformManager.AllPlatforms[i], i);
-        for (int i = 0; i < _listTables.Length; i++)
-        {
-            int index = GetPlatformIndexForTabIndex(i);
-            _listTables[i].TableView.ReloadData();
-            _listTables[i].TableView.ScrollToCellWithIdx(index, TableView.ScrollPositionType.Beginning, false);
-            _listTables[i].TableView.SelectCellWithIdx(index);
-        }
+        RebuildLists();
     }
 
     public bool Enabled
@@ -50,7 +48,7 @@ internal class PlatformListsViewController : BSMLAutomaticViewController
         set
         {
             _config.Enabled = value;
-            OnDidSelectPlatform(null!, GetPlatformIndexForTabIndex(_tabIndex));
+            SelectPlatform(GetPlatformForTabIndex(_tabIndex));
         }
     }
 
@@ -65,21 +63,49 @@ internal class PlatformListsViewController : BSMLAutomaticViewController
         get => _config.OverrideIncompatibleRequirements;
         set => _config.OverrideIncompatibleRequirements = value;
     }
-    
+
+    /// <summary>
+    /// Filters the lists by platform name or author. The default and random platforms are always shown.
+    /// </summary>
+    public string SearchText
+    {
+        get => _searchText;
+        set
+        {
+            _searchText = value?.Trim() ?? string.Empty;
+            RebuildLists();
+        }
+    }
+
+    [UIAction("clear-search")]
+    public void ClearSearch()
+    {
+        SearchText = string.Empty;
+        NotifyPropertyChanged(nameof(SearchText));
+    }
+
     [UIAction("select-tab")]
     public void OnDidSelectTab(SegmentedControl segmentedControl, int _)
     {
         _tabIndex = segmentedControl.selectedCellNumber;
-        int index = GetPlatformIndexForTabIndex(_tabIndex);
-        _listTables[segmentedControl.selectedCellNumber].TableView.ScrollToCellWithIdx(index, TableView.ScrollPositionType.Beginning, false);
-        _listTables[segmentedControl.selectedCellNumber].TableView.SelectCellWithIdx(index, true);
+        SelectCurrentPlatformInList(_tabIndex, animated: true);
     }
 
     [UIAction("select-platform")]
-    public async void OnDidSelectPlatform(TableView _, int index)
+    public void OnDidSelectPlatform(TableView _, int index)
     {
-        await _platformSpawner.SpawnPlatform(_platformManager.AllPlatforms[index]);
-        SetPlatformForTabIndex(_tabIndex, _platformManager.AllPlatforms[index]);
+        if (index >= 0 && index < _visiblePlatforms.Count)
+            SelectPlatform(_visiblePlatforms[index]);
+    }
+
+    private async void SelectPlatform(CustomPlatform platform)
+    {
+        // Platforms not loaded yet are replaced in AllPlatforms by the loaded one while spawning, so read it back after
+        int index = _platformManager.AllPlatforms.IndexOf(platform);
+        await _platformSpawner.SpawnPlatform(platform);
+        if (index >= 0 && index < _platformManager.AllPlatforms.Count)
+            platform = _platformManager.AllPlatforms[index];
+        SetPlatformForTabIndex(_tabIndex, platform);
     }
 
     protected override async void DidActivate(bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling)
@@ -96,25 +122,24 @@ internal class PlatformListsViewController : BSMLAutomaticViewController
         base.DidDeactivate(removedFromHierarchy, screenSystemDisabling);
         if (removedFromHierarchy)
             _platformManager.AllPlatforms.CollectionChanged -= OnCollectionDidChange;
-        int index = GetPlatformIndexForTabIndex(_tabIndex);
-        _listTables[_tabIndex].TableView.SelectCellWithIdx(index);
+        SelectCurrentPlatformInList(_tabIndex, animated: false);
         await _platformSpawner.SpawnPlatform(_platformManager.MenuPlatform);
     }
 
     private void OnCollectionDidChange(object sender, NotifyCollectionChangedEventArgs e)
     {
-        if (e.Action == NotifyCollectionChangedAction.Add)
+        if (e.Action == NotifyCollectionChangedAction.Replace)
         {
-            foreach (CustomPlatform platform in e.NewItems)
-                AddCellForPlatform(platform, e.NewStartingIndex);
-            RefreshListViews();
+            // A platform finished loading and took its descriptor's place; same name, author and icon, so keep the cells
+            for (int i = 0; i < e.OldItems.Count && i < e.NewItems.Count; i++)
+            {
+                int index = _visiblePlatforms.IndexOf((CustomPlatform)e.OldItems[i]);
+                if (index >= 0)
+                    _visiblePlatforms[index] = (CustomPlatform)e.NewItems[i];
+            }
+            return;
         }
-        else if (e.Action == NotifyCollectionChangedAction.Remove)
-        {
-            foreach (CustomPlatform platform in e.OldItems)
-                RemoveCellForPlatform(platform, e.OldStartingIndex);
-            RefreshListViews();
-        }
+        RebuildLists();
     }
 
     private void RefreshListViews()
@@ -123,27 +148,55 @@ internal class PlatformListsViewController : BSMLAutomaticViewController
             t.TableView.ReloadDataKeepingPosition();
     }
 
-    private void AddCellForPlatform(CustomPlatform platform, int index)
+    /// <summary>
+    /// Rebuilds every list from the platforms matching the search, then selects each tab's platform if it's shown.
+    /// </summary>
+    private void RebuildLists()
     {
-        CustomListTableData.CustomCellInfo cell = new(platform.platName, platform.platAuthor, platform.icon ? platform.icon : _assetLoader.FallbackCover);
-        foreach (CustomListTableData listTable in _listTables)
-            listTable.Data.Insert(index, cell);
-    }
+        if (_listTables == null) return;
 
-    private void RemoveCellForPlatform(CustomPlatform platform, int index)
-    {
-        foreach (CustomListTableData listTable in _listTables)
+        _visiblePlatforms.Clear();
+        for (int i = 0; i < _platformManager.AllPlatforms.Count; i++)
         {
-            listTable.Data.RemoveAt(index);
-            if (platform != GetPlatformForTabIndex(_tabIndex))
-                continue;
-            listTable.TableView.SelectCellWithIdx(0);
-            listTable.TableView.ScrollToCellWithIdx(0, TableView.ScrollPositionType.Beginning, false);
+            CustomPlatform platform = _platformManager.AllPlatforms[i];
+            if (i < PlatformManager.BuildInPlatformsCount || MatchesSearch(platform))
+                _visiblePlatforms.Add(platform);
+        }
+
+        for (int i = 0; i < _listTables.Length; i++)
+        {
+            CustomListTableData listTable = _listTables[i];
+            listTable.Data.Clear();
+            foreach (CustomPlatform platform in _visiblePlatforms)
+                listTable.Data.Add(new CustomListTableData.CustomCellInfo(platform.platName, platform.platAuthor,
+                    platform.icon ? platform.icon : _assetLoader.FallbackCover));
+            listTable.TableView.ReloadData();
+            SelectCurrentPlatformInList(i, animated: false);
         }
     }
 
-    private int GetPlatformIndexForTabIndex(int tabIndex) => 
-        _platformManager.AllPlatforms.IndexOf(GetPlatformForTabIndex(tabIndex));
+    private bool MatchesSearch(CustomPlatform platform) =>
+        _searchText.Length == 0
+        || platform.platName?.IndexOf(_searchText, StringComparison.OrdinalIgnoreCase) >= 0
+        || platform.platAuthor?.IndexOf(_searchText, StringComparison.OrdinalIgnoreCase) >= 0;
+
+    /// <summary>
+    /// Highlights the platform chosen for <paramref name="tabIndex"/>, or nothing if the search hides it.
+    /// Selecting a cell this way doesn't spawn the platform.
+    /// </summary>
+    private void SelectCurrentPlatformInList(int tabIndex, bool animated)
+    {
+        TableView tableView = _listTables[tabIndex].TableView;
+        int index = _visiblePlatforms.IndexOf(GetPlatformForTabIndex(tabIndex));
+        if (index < 0)
+        {
+            tableView.ClearSelection();
+            tableView.ScrollToCellWithIdx(0, TableView.ScrollPositionType.Beginning, false);
+            return;
+        }
+        tableView.ScrollToCellWithIdx(index, TableView.ScrollPositionType.Beginning, animated);
+        tableView.SelectCellWithIdx(index);
+    }
 
     private CustomPlatform GetPlatformForTabIndex(int tabIndex) => tabIndex switch
     {
