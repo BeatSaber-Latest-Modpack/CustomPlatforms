@@ -43,9 +43,14 @@ public class PlatformLoader
         if (_pathTaskPairs.TryGetValue(fullPath, out Task<CustomPlatform?> task)) return await task;
         task = LoadPlatformFromFileAsyncCore(fullPath);
         _pathTaskPairs.Add(fullPath, task);
-        CustomPlatform? platform = await task;
-        _pathTaskPairs.Remove(fullPath);
-        return platform;
+        try
+        {
+            return await task;
+        }
+        finally
+        {
+            _pathTaskPairs.Remove(fullPath);
+        }
     }
 
     /// <summary>
