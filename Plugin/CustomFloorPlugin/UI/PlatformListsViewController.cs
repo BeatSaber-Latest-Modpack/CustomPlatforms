@@ -111,8 +111,12 @@ internal class PlatformListsViewController : BSMLAutomaticViewController
     protected override async void DidActivate(bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling)
     {
         base.DidActivate(firstActivation, addedToHierarchy, screenSystemEnabling);
-        if (firstActivation)
+        if (addedToHierarchy)
+        {
+            // Platforms can be loaded, added or removed while the menu is closed
+            if (!firstActivation) RebuildLists();
             _platformManager.AllPlatforms.CollectionChanged += OnCollectionDidChange;
+        }
         RefreshListViews();
         await _platformSpawner.SpawnPlatform(GetPlatformForTabIndex(_tabIndex));
     }
