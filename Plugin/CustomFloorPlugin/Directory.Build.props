@@ -27,7 +27,7 @@
     
     <ItemGroup>
         <LoadAfter Include="SongCore"/>
-        <LoadAfter Include="BeatSaberCinema"/>
+        <LoadAfter Include="BeatSaberTheater"/>
     </ItemGroup>
 
     <PropertyGroup>
