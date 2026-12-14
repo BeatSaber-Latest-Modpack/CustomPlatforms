@@ -100,12 +100,10 @@ internal class PlatformListsViewController : BSMLAutomaticViewController
 
     private async void SelectPlatform(CustomPlatform platform)
     {
-        // Platforms not loaded yet are replaced in AllPlatforms by the loaded one while spawning, so read it back after
-        int index = _platformManager.AllPlatforms.IndexOf(platform);
-        await _platformSpawner.SpawnPlatform(platform);
-        if (index >= 0 && index < _platformManager.AllPlatforms.Count)
-            platform = _platformManager.AllPlatforms[index];
+        // Set before loading, since another tab or platform can be selected in the meantime. The platform manager replaces
+        // it by the loaded one
         SetPlatformForTabIndex(_tabIndex, platform);
+        await _platformSpawner.SpawnPlatform(platform);
         // The one that was selected before
         _platformManager.UnloadUnusedPlatforms();
     }
