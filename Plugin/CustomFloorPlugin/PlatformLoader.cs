@@ -107,6 +107,7 @@ public class PlatformLoader
 
         FixLegacyAnimations(platformPrefab);
         FixBrokenFonts(platformPrefab);
+        FixParticleShapeTextures(platformPrefab);
 
         customPlatform.platHash = await Task.Run(() => ComputeHash(bundleBytes));
         customPlatform.fullPath = fullPath;
@@ -158,6 +159,20 @@ public class PlatformLoader
         Resources.FindObjectsOfTypeAll<TMP_FontAsset>().FirstOrDefault(static x => x.name == "Teko-Medium SDF")
         ?? TMP_Settings.defaultFontAsset;
     private static TMP_FontAsset? _gameFont;
+
+    /// <summary>
+    /// Particle systems that emit from a texture's shape need it to be readable on the CPU, which textures in old bundles
+    /// often aren't. Unity logs an error and the system emits nothing, so emit from the plain shape instead.
+    /// </summary>
+    private static void FixParticleShapeTextures(GameObject platformPrefab)
+    {
+        foreach (var particleSystem in platformPrefab.GetComponentsInChildren<ParticleSystem>(true))
+        {
+            var shape = particleSystem.shape;
+            if (shape.texture != null && !shape.texture.isReadable)
+                shape.texture = null;
+        }
+    }
 
     /// <summary>
     /// Computes the MD5 hash value for the given <see cref="data"/> and returns it's hexadecimal string representation
