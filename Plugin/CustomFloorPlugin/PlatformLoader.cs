@@ -10,6 +10,7 @@ using AssetBundleLoadingTools.Utilities;
 using JetBrains.Annotations;
 
 using SiraUtil.Logging;
+using TMPro;
 
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -104,12 +105,42 @@ public class PlatformLoader
             Object.Destroy(legacyPlatform);
         }
 
+        FixBrokenFonts(platformPrefab);
+
         customPlatform.platHash = await Task.Run(() => ComputeHash(bundleBytes));
         customPlatform.fullPath = fullPath;
         customPlatform.name = $"{customPlatform.platName} by {customPlatform.platAuthor}";
 
         return customPlatform;
     }
+
+    /// <summary>
+    /// Font assets made with old TextMeshPro versions don't load in the current one (no material, atlas or character
+    /// table), and TextMeshPro then throws every frame while rendering the text. Those texts get one of the game's fonts.
+    /// </summary>
+    private void FixBrokenFonts(GameObject platformPrefab)
+    {
+        foreach (var text in platformPrefab.GetComponentsInChildren<TMP_Text>(true))
+        {
+            var font = text.font;
+            if (font != null && font.material != null && font.atlasTexture != null && font.characterTable is { Count: > 0 })
+                continue;
+            var replacement = GameFont;
+            if (replacement == null)
+            {
+                _siraLog.Warn($"{platformPrefab.name}: text '{text.name}' uses a font that can't be loaded and no replacement was found, hiding it");
+                text.enabled = false;
+                continue;
+            }
+            text.font = replacement;
+            text.fontSharedMaterial = replacement.material;
+        }
+    }
+
+    private static TMP_FontAsset? GameFont => _gameFont != null ? _gameFont : _gameFont =
+        Resources.FindObjectsOfTypeAll<TMP_FontAsset>().FirstOrDefault(static x => x.name == "Teko-Medium SDF")
+        ?? TMP_Settings.defaultFontAsset;
+    private static TMP_FontAsset? _gameFont;
 
     /// <summary>
     /// Computes the MD5 hash value for the given <see cref="data"/> and returns it's hexadecimal string representation
