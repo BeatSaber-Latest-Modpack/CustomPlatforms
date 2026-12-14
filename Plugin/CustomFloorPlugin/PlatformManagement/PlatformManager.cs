@@ -151,13 +151,40 @@ public sealed class PlatformManager : IAsyncInitializable, IDisposable
         return platform;
     }
 
+    /// <summary>
+    /// Replaces a platform in the list and wherever it's selected. Doesn't destroy or spawn anything.
+    /// </summary>
+    internal void ReplacePlatform(CustomPlatform oldPlatform, CustomPlatform newPlatform)
+    {
+        AllPlatforms.Replace(oldPlatform, newPlatform);
+        if (SingleplayerPlatform == oldPlatform) SingleplayerPlatform = newPlatform;
+        if (MultiplayerPlatform == oldPlatform) MultiplayerPlatform = newPlatform;
+        if (A360Platform == oldPlatform) A360Platform = newPlatform;
+        if (MenuPlatform == oldPlatform) MenuPlatform = newPlatform;
+        if (APIRequestedPlatform == oldPlatform) APIRequestedPlatform = newPlatform;
+    }
+
     private async Task<CustomPlatform> ReplaceDescriptorAsync(CustomPlatform descriptor)
     {
-        var platform = await CreatePlatformAsync(descriptor.fullPath);
+        string fullPath = descriptor.fullPath;
+        var platform = await CreatePlatformAsync(fullPath);
         if (platform == null)
             return DefaultPlatform;
-        AllPlatforms.Replace(descriptor, platform);
-        UnityEngine.Object.Destroy(descriptor.gameObject);
+
+        // Looked up after loading, since the same platform can be requested again while it's loading
+        var current = AllPlatforms.FirstOrDefault(x => x.fullPath == fullPath);
+        if (current == null)
+            return platform;
+
+        if (!current.isDescriptor)
+        {
+            ReplacePlatform(platform, current);
+            UnityEngine.Object.Destroy(platform.gameObject);
+            return current;
+        }
+
+        ReplacePlatform(current, platform);
+        UnityEngine.Object.Destroy(current.gameObject);
         return platform;
     }
 
