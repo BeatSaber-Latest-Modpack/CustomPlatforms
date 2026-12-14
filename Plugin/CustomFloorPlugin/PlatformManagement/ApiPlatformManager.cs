@@ -37,6 +37,7 @@ internal class ApiPlatformManager : IInitializable, IDisposable
     }
 
     private readonly CancellationTokenSource _downloadPlatformTokenSource = new();
+    private BeatmapLevel? _selectedLevel;
     
     public void Initialize()
     {
@@ -58,6 +59,7 @@ internal class ApiPlatformManager : IInitializable, IDisposable
     
     private async void OnLevelSelected(LevelCollectionViewController levelCollectionViewController, BeatmapLevel beatmapLevel)
     {
+        _selectedLevel = beatmapLevel;
         _platformManager.APIRequestedPlatform = null;
         if (!_pluginConfig.CustomSongPlatforms || beatmapLevel.hasPrecalculatedData)
         {
@@ -75,11 +77,19 @@ internal class ApiPlatformManager : IInitializable, IDisposable
         
         if (!string.IsNullOrWhiteSpace(hash))
         {
-            _platformManager.APIRequestedPlatform = await DownloadPlatformByHash(hash, token);
+            SetRequestedPlatform(await DownloadPlatformByHash(hash, token));
         }
         else if (!string.IsNullOrWhiteSpace(name))
         {
-            _platformManager.APIRequestedPlatform = await DownloadPlatformByName(name, token);
+            SetRequestedPlatform(await DownloadPlatformByName(name, token));
+        }
+
+        return;
+
+        void SetRequestedPlatform(CustomPlatform? platform)
+        {
+            // Another level can be selected while the platform is downloading
+            if (_selectedLevel == beatmapLevel) _platformManager.APIRequestedPlatform = platform;
         }
     }
 
