@@ -10,5 +10,6 @@ internal class MultiPlayerInstaller : Installer
         Container.BindInterfacesTo<MultiplayerPlatformSpawner>().AsSingle();
         Container.BindInterfacesTo<MultiplayerEnvironmentHider>().AsSingle();
         Container.BindInterfacesTo<MultiplayerEnvironmentGrabber>().AsSingle();
+        Container.BindInterfacesTo<HiddenLightsAnimatorGuard>().AsSingle();
     }
 }
