@@ -309,6 +309,7 @@ public sealed class PlatformManager : IAsyncInitializable, IDisposable
         }
 
         // Load all remaining platforms, or all if no cache file is found
+        var loadedFromFiles = 0;
         foreach (string path in Directory.EnumerateFiles(DirectoryPath, "*.plat").Where(x => AllPlatforms.All(y => y.fullPath != x)))
         {
             if (cancellationToken.IsCancellationRequested)
@@ -318,6 +319,21 @@ public sealed class PlatformManager : IAsyncInitializable, IDisposable
                 continue;
             AllPlatforms.AddSorted(BuildInPlatformsCount, AllPlatforms.Count - BuildInPlatformsCount, platform);
             UnloadUnusedPlatforms();
+            loadedFromFiles++;
+        }
+
+        // The cache file was only written when the game quits normally: after a crash or a closed console window,
+        // every launch loaded every new platform again
+        if (loadedFromFiles > 0)
+        {
+            try
+            {
+                SavePlatformInfosToFile();
+            }
+            catch (Exception e)
+            {
+                _siraLog.Warn($"Failed to save the cache file:{Environment.NewLine}{e}");
+            }
         }
 
         stopwatch.Stop();
